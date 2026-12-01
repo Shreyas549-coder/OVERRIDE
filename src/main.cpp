@@ -41,7 +41,7 @@
 // This macro is also read by aivInit() and the screen task, so the AI Vision
 // mode numbers must stay synchronized in all three places.
 // =====================================================================
-#define AUTON_MODE 1
+#define AUTON_MODE 0
 
 
 // controller
@@ -92,7 +92,7 @@ lemlib::Drivetrain drivetrain(&leftMotors, &rightMotors, 14,
 //
 // Linear is unchanged and measured good: 6 reps of a 24 in drive gave
 // worst 0.62 in, avg 0.38 in. Nothing to gain by touching it.
-lemlib::ControllerSettings linearController(6.5, 0, 28, 3, 1, 100, 3, 500, 10);
+lemlib::ControllerSettings linearController(7, 0, 50, 3, 1, 100, 3, 500, 10);
 
 // Angular: kP was 1 and kD was 0.05, which is effectively no damping and far
 // too little authority. At kP 1 a 3 deg error commands an output of 3 out of
@@ -1378,10 +1378,22 @@ void waitForArmAngle(double targetDegrees) {
 //? Test this
 //* Test This
 //! Test This
-inline void orbitGoal(double sweepDeg, int dir, double press = 30, double leadDeg = 20,
-                      double rateDps = 60, double counter = 0.5, int timeoutMs = 3000) {
-    const double kP = 2.5, kD = 6.0;
-    const int settleMs = 250;
+// Drop-in replacement for your orbitGoal() in main.cpp (same name, same arguments).
+// Paste over the old function. Needs <algorithm> and <cmath> (already in your file via pros headers).
+
+// Drop-in replacement for orbitGoal() in main.cpp. Same name, same arguments as your original.
+// Both sides run at the same time on every loop. The driving side is fixed by `dir`,
+// so the sides can never swap roles when the heading error changes sign.
+
+inline void orbitGoal(double sweepDeg, int dir, double ratio = -0.6, double maxSpeed = 70,
+                      double minSpeed = 30, int timeoutMs = 3000, double push = 28) {
+    const double kP = 6;         // fast-side power per degree remaining
+    const double kD = 6.0;       // brakes as the robot closes in
+    const double dAlpha = 0.3;   // derivative filter: lower = smoother
+    const double slew = 8;       // max change in output per 10 ms loop (soft start)
+    const double tolDeg = 2.0;
+    const int settleMs = 200;    // keeps pushing for this long after the sweep ends
+    const int pushRampMs = 200;  // push fades in over this long (no lunge at the start)
 
     auto wrap180 = [](double a) {
         while (a > 180) a -= 360;
@@ -1389,35 +1401,54 @@ inline void orbitGoal(double sweepDeg, int dir, double press = 30, double leadDe
         return a;
     };
 
-    const double theta0 = chassis.getPose().theta;
-    const double total = sweepDeg + leadDeg; // lead shrinks to zero by the end
+    const double d = (dir >= 0) ? 1.0 : -1.0;
+    double lastTheta = chassis.getPose().theta;
+    double swept = 0;                 // degrees rotated so far in the orbit direction
+    double prevRem = sweepDeg, dFilt = 0, lastOut = 0;
     const uint32_t t0 = pros::millis();
-    uint32_t doneAt = 0;
-    double prevErr = 0;
+    uint32_t inTolSince = 0;
 
     while (pros::millis() - t0 < (uint32_t)timeoutMs) {
-        double ramp = std::min(rateDps * (pros::millis() - t0) / 1000.0, total);
-        double target = theta0 + dir * (ramp - leadDeg);
-        double err = wrap180(target - chassis.getPose().theta);
+        const double theta = chassis.getPose().theta;
+        swept += d * wrap180(theta - lastTheta); // unwrapped, so sweeps over 180 work
+        lastTheta = theta;
+        const double rem = sweepDeg - swept;     // degrees remaining
 
-        double turn = kP * err + kD * (err - prevErr); // + = clockwise
-        prevErr = err;
+        dFilt += dAlpha * ((rem - prevRem) - dFilt);
+        prevRem = rem;
 
-        // Driving side goes forward; the other side runs opposite at `counter` of that power.
-        double drive = std::fabs(turn);
-        double back = -counter * drive;
-        double l = std::clamp(press + (turn >= 0 ? drive : back), -127.0, 127.0);
-        double r = std::clamp(press + (turn >= 0 ? back : drive), -127.0, 127.0);
+        // PID output = fast-side speed. dFilt is negative while closing in, so kD brakes.
+        double out = std::clamp(kP * rem + kD * dFilt, -maxSpeed, maxSpeed);
+
+        if (std::fabs(rem) > tolDeg) {
+            inTolSince = 0;
+            if (std::fabs(out) < minSpeed) out = (rem > 0 ? 1.0 : -1.0) * minSpeed;
+        } else {
+            out = 0;
+            if (!inTolSince) inTolSince = pros::millis();
+            if (pros::millis() - inTolSince > (uint32_t)settleMs) break;
+        }
+
+        out = std::clamp(out, lastOut - slew, lastOut + slew);
+        lastOut = out;
+
+        // Same ratio every loop, both sides always running together.
+        double l, r;
+        if (d > 0) { l = out; r = ratio * out; }
+        else       { r = out; l = ratio * out; }
+
+        // Constant forward push into the goal, equal on both sides, faded in at the start.
+        const double pushNow = push * std::min(1.0, (double)(pros::millis() - t0) / pushRampMs);
+        l = std::clamp(l + pushNow, -127.0, 127.0);
+        r = std::clamp(r + pushNow, -127.0, 127.0);
+
         chassis.tank((int)l, (int)r, true);
 
-        if (ramp >= total) {
-            if (!doneAt) doneAt = pros::millis();
-            if (pros::millis() - doneAt > (uint32_t)settleMs) break;
-        }
         pros::delay(10);
     }
     chassis.tank(0, 0, true);
 }
+
 
 void autonomous() {
 #if AUTON_MODE == 0
@@ -1439,75 +1470,59 @@ void autonomous() {
     //! pulls toggle out
     setLiftTarget(145);
     chassis.moveToPoint(0, 8, 750, {.forwards=false, .minSpeed = 33});
-    moveArmAuton(90);
     chassis.waitUntilDone();
 
     //! flips the toggle
     setLiftTarget(0);
+    pros::delay(500);
     chassis.turnToHeading(0, 750, {.maxSpeed=60});
     chassis.moveToPoint(0, -4, 1500, {.forwards = false, .minSpeed = 33});
+    chassis.moveToPoint(8, 20, 5000);
     pros::delay(1000);
     moveArmAuton(-90);
 
-    //! Scores preload
-        //? Move Phase
-        chassis.moveToPoint(0, 20, 3000);
-        chassis.turnToHeading(-90, 750, {.maxSpeed=80});
-        chassis.moveToPoint(-20, 20, 3000);
-        setLiftTarget(50);
-        chassis.waitUntilDone();
-        //? Descend Phase
-        setLiftTarget(20);
-        while (!liftSettled()) {
-            pros::delay(10);
-        }
-        claw.move_voltage(-12000);
-        pros::delay(300);
-    
-    //! Reanchor at goal for orbit
-    //TODO move to goal and perform orbit maneuver
-    moveArmAuton(-90);
-    claw.move_voltage(12000);
 
     //! Scores pin 1
-    //Todo whatever position just +y to grab pin
+    chassis.turnToPoint(26, 42, 1000, {.forwards=false});
+    chassis.moveToPoint(26, 42, 3000, {.forwards=false, .maxSpeed=30});
+    claw.move_voltage(12000);
         //? Ascend Phase
-        moveArmAutonWithLiftTrigger(90, 30);
+        chassis.waitUntilDone();
         //? Move Phase
-        //Todo return to goal
+        chassis.moveToPoint(24.5, 40, 3000, {.forwards=false});
+        chassis.turnToHeading(180, 1000);
+        chassis.moveToPoint(24.5, 24, 3000);
         chassis.waitUntilDone();
         //? Descend Phase
-        setLiftTarget(0);
-        while (!liftSettled()) {
-            pros::delay(10);
-        }
+        moveArmAuton(90);
+        //! orbit manuever
+        orbitGoal(90, 1);
+        chassis.waitUntilDone();
         claw.move_voltage(-12000);
-        pros::delay(300);
+        pros::delay(500);
 
-    //! orbit manuever
-    //Todo perform orbit maneuver
 
     //! Score pin 2
-    //Todo whatever position just +x
-    chassis.waitUntil(2);
+    chassis.setPose(0, 0, -90);
+    chassis.moveToPoint(5, 0, 3000, {.forwards=false, .maxSpeed=30});
+    chassis.waitUntil(0.75);
     moveArmAuton(-90);
-    setLiftTarget(0);
-    chassis.waitUntil(4);
     claw.move_voltage(12000);
     chassis.waitUntilDone();
         //? Ascend Phase
-        moveArmAutonWithLiftTrigger(90, 50);
+        moveArmAuton(90);
+        pros::delay(300);
+        setLiftTarget(110);
+        pros::delay(2000);
         //? Move Phase
-        //todo return to goal
+        chassis.moveToPoint(0, 0, 3000);
         chassis.waitUntilDone();
         //? Descend Phase
-        setLiftTarget(30);
-        while (!liftSettled()) {
-            pros::delay(10);
-        }
+        setLiftTarget(70);
+        pros::delay(500);
         claw.move_voltage(-12000);
         pros::delay(300);
-    
+/*
     //! Dont mess with index 0 its js there to make it easier for us to start list at 1
     //Todo double check lift heights
     const double RAISE_HEIGHTS[5] = {0, 0, 70, 150, 210};
@@ -1658,7 +1673,7 @@ void autonomous() {
         pros::delay(300);
         //* confirm by moving away from pin
     chassis.moveToPoint(-44, 8, 4000);
-
+*/
 #elif AUTON_MODE == 1
 
    // =================================================================
@@ -1765,6 +1780,25 @@ void autonomous() {
 
    // LEFT BASIC AUTONOMOUS
    // Empty slot: add your own autonomous routine here.
+    
+    //! Lift specifications
+    liftLeft.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+    liftRight.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+    liftAutonomousMode = true;
+    enableLiftPID();
+
+    //! initial pose + claw
+    chassis.setPose(0, 0, 0);
+
+    //! Slow Down More rapid
+    /*chassis.moveToPoint(0, 24, 5000);
+    chassis.waitUntilDone();
+    chassis.moveToPoint(0, 48, 5000);
+    chassis.waitUntilDone();
+    chassis.moveToPoint(0, 0, 7000, {.forwards=false});*/
+
+    //! Goal orbit
+    orbitGoal(90, 1);
 
 #elif AUTON_MODE == 4
 
