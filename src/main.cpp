@@ -3,6 +3,7 @@
 #include "lemlib/api.hpp" // IWYU pragma: keep
 #include "lemlib/asset.hpp"
 #include "lemlib/chassis/trackingWheel.hpp"
+#include "lemlib/pose.hpp"
 #include "pros/abstract_motor.hpp"
 #include "pros/ai_vision.hpp"
 #include "pros/device.hpp"
@@ -1449,6 +1450,81 @@ inline void orbitGoal(double sweepDeg, int dir, double ratio = -0.6, double maxS
     chassis.tank(0, 0, true);
 }
 
+struct PinGrabParams {
+    float min_speed = 80;
+    float max_speed = 30;
+    float slow_down_dist = 24;
+    double turn_timeout = 1000;
+    double move_timeout = 3000;
+};
+
+inline void pinGrab(double pos_x, double pos_y, PinGrabParams params = {}) {
+    chassis.turnToPoint(pos_x, pos_y, params.turn_timeout, {.forwards=false});
+    chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .minSpeed=params.min_speed, .earlyExitRange=params.slow_down_dist});
+    chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .maxSpeed=params.max_speed});
+}
+
+#include "api.h"
+#include <atomic>
+#include <mutex>
+
+// 1. Shared mutex protecting the lift target across all PROS tasks
+inline pros::Mutex lift_mutex;
+
+// 2. Thread-safe wrapper for the lift
+inline void moveLiftSafe(double target_deg) {
+    std::lock_guard<pros::Mutex> lock(lift_mutex);
+    setLiftTarget(target_deg);
+}
+
+// 3. BACKGROUND TRIGGER: Starts arm, waits for arm to pass -60 deg, then moves lift
+inline void Ascend(
+                                double lift_target_deg,
+                                int timeout_ms = 2000) {
+    static std::atomic<int> command_id{0};
+    int my_id = ++command_id;
+
+    // Run your arm function in the background so it doesn't block
+    pros::Task([=]() {
+        moveArmAuton(90);
+    });
+
+    // Monitor the arm in a separate background task
+    pros::Task([=]() {
+        int elapsed = 0;
+
+        while (elapsed < timeout_ms) {
+            if (my_id != command_id.load()) return;
+
+            // Divide by 100.0 for pros::Rotation (centidegrees -> degrees)
+            // Assuming verticalEnc tracks the arm based on previous context
+            double arm_pos = verticalEnc.get_position() / 100.0; 
+
+            if (arm_pos >= -60.0) {
+                break;
+            }
+
+            pros::delay(10);
+            elapsed += 10;
+        }
+
+        if (my_id == command_id.load()) {
+            moveLiftSafe(lift_target_deg);
+        }
+    });
+}
+
+
+inline void reset() {
+    // Instantly updates the background lift task target
+    moveLiftSafe(0); 
+    
+    // Runs your existing arm function in the background so it doesn't block the drivetrain
+    pros::Task([=]() {
+        moveArmAuton(-90);
+    });
+}
+
 
 void autonomous() {
 #if AUTON_MODE == 0
@@ -1479,12 +1555,11 @@ void autonomous() {
     chassis.moveToPoint(0, -4, 1500, {.forwards = false, .minSpeed = 33});
     chassis.moveToPoint(8, 20, 5000);
     pros::delay(1000);
-    moveArmAuton(-90);
+    reset();
 
 
     //! Scores pin 1
-    chassis.turnToPoint(26, 42, 1000, {.forwards=false});
-    chassis.moveToPoint(26, 42, 3000, {.forwards=false, .maxSpeed=30});
+    pinGrab(26, 42);
     claw.move_voltage(12000);
         //? Ascend Phase
         chassis.waitUntilDone();
@@ -1504,12 +1579,13 @@ void autonomous() {
 
     //! Score pin 2
     chassis.setPose(0, 0, -90);
-    chassis.moveToPoint(5, 0, 3000, {.forwards=false, .maxSpeed=30});
-    chassis.waitUntil(0.75);
-    moveArmAuton(-90);
+    chassis.moveToPoint(2, 0, 3000, {.forwards=false, .maxSpeed=30});
+    chassis.waitUntilDone();
+    reset();
     claw.move_voltage(12000);
     chassis.waitUntilDone();
         //? Ascend Phase
+        //! Try Ascend();
         moveArmAuton(90);
         pros::delay(300);
         setLiftTarget(110);
