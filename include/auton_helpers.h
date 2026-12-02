@@ -10,7 +10,6 @@ struct PinGrabParams {
     float slow_down_dist = 24;
     double turn_timeout = 1000;
     double move_timeout = 3000;
-    float early_exit = 4;
 };
 
 void pinGrab(double pos_x, double pos_y, PinGrabParams params = {});

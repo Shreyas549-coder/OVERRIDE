@@ -30,13 +30,13 @@ void skills() {
 
 
     //! Scores pin 1
-    pinGrab(30, 46.889, {.early_exit=6});
+    pinGrab(26, 42);
     claw.move_voltage(12000);
         //? Move Phase
         chassis.turnToPoint(24, 24, 1000);
         lemlib::Pose pin1(chassis.getPose().x, chassis.getPose().y);
         chassis.moveToPoint(24, 24, 2000);
-        chassis.waitUntil((pin1.distance(lemlib::Pose(24, 24)))-4);
+        chassis.waitUntil((pin1.distance(lemlib::Pose(24, 24)))-6);
         //? Descend Phase
         moveArmAuton(90, 3000, false);
         //! orbit manuever
@@ -48,29 +48,29 @@ void skills() {
 
     //! Score pin 2
     chassis.setPose(0, 0, -90);
-    chassis.moveToPoint(2.25, 0, 3000, {.forwards=false, .maxSpeed=30});
-    chassis.waitUntilDone();
-    claw.move_voltage(12000);
+    chassis.moveToPoint(2.5, 0, 3000, {.forwards=false, .maxSpeed=30});
+    chassis.waitUntilDone();    
     moveArmAuton(-90, 3000, false);
-    waitUntilArm(30, 1500);
-    claw.brake();
-    waitUntilArmDone();
+    pros::delay(200);
     claw.move_voltage(12000);
+    pros::delay(500);
+    chassis.moveToPoint(-1, 0, 2000);
+    pros::delay(400);
     pinGrab(3, 0);
         //? Ascend Phase
         moveArmAuton(90, 3000, false);
         waitForArmAngle(30);
-        setLiftTarget(50);
-        waitUntilLift(30);
+        setLiftTarget(110);
+        pros::delay(2000);
         //? Move Phase
         chassis.moveToPoint(0, 0, 3000);
-        chassis.waitUntil(1.75);
+        chassis.waitUntilDone();
         //? Descend Phase
-        setLiftTarget(30);
-        waitUntilLift(35);
+        setLiftTarget(40);
+        pros::delay(500);
         claw.move_voltage(-12000);
         pros::delay(300);
-/*
+
     //! Dont mess with index 0 its js there to make it easier for us to start list at 1
     //Todo double check lift heights
     const double RAISE_HEIGHTS[5] = {0, 0, 70, 150, 210};
@@ -109,7 +109,7 @@ void skills() {
             claw.move_voltage(-12000);
             pros::delay(300);
     }
-
+/*
     //! return to loader for pin
     //* reinit pose
     chassis.setPose(0, 0, -90);
