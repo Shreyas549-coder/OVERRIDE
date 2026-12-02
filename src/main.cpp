@@ -1308,36 +1308,76 @@ const int32_t ARM_HOLD_VOLTAGE = 3500;
 }
 
 
-void moveArmAuton(double targetAngle, int timeoutMs = 3000) {
-    targetAngle = (targetAngle >= 0) ? 90.0 : -90.0;
+#include <atomic>
 
+// ---- arm motion state, shared with waitUntilArm() ----
+static std::atomic<int>  armMotionId{0};        // bumps every call, so a new move cancels the old one
+static std::atomic<bool> armMotionActive{false};
+static double armMotionStart  = 0;              // arm position when the move began
+static double armMotionTarget = 0;
+
+// The actual move loop. Same behavior as your old moveArmAuton, plus it quits
+// quietly if a newer arm move has taken over.
+static void armMotionLoop(double targetAngle, int timeoutMs, int myId) {
     int elapsed = 0;
 
     while (elapsed < timeoutMs) {
-        double currentPos = arm.get_position();
-        double error = targetAngle - currentPos;
+        if (myId != armMotionId.load()) return;          // superseded by a newer call
 
-        if (std::fabs(error) <= ARM_TARGET_TOLERANCE) {
-            arm.move_voltage(targetAngle > 0
-                ? ARM_HOLD_VOLTAGE
-                : -ARM_HOLD_VOLTAGE);
-            return;
-        }
+        const double error = targetAngle - arm.get_position();
+        if (std::fabs(error) <= ARM_TARGET_TOLERANCE) break;
 
-        // Full voltage for the entire flip.
-        arm.move_voltage(error > 0
-            ? ARM_MAX_VOLTAGE
-            : -ARM_MAX_VOLTAGE);
-
+        arm.move_voltage(error > 0 ? ARM_MAX_VOLTAGE : -ARM_MAX_VOLTAGE);
         pros::delay(10);
         elapsed += 10;
     }
 
-    arm.move_voltage(targetAngle > 0
-        ? ARM_HOLD_VOLTAGE
-        : -ARM_HOLD_VOLTAGE);
+    if (myId == armMotionId.load()) {                    // arrived or timed out
+        arm.move_voltage(targetAngle > 0 ? ARM_HOLD_VOLTAGE : -ARM_HOLD_VOLTAGE);
+        armMotionActive = false;
+    }
 }
 
+// blocking = true  -> exactly the old behavior (returns when the arm is done)
+// blocking = false -> starts the move and returns immediately; pair it with waitUntilArm()
+void moveArmAuton(double targetAngle, int timeoutMs = 3000, bool blocking = true) {
+    targetAngle = (targetAngle >= 0) ? 90.0 : -90.0;
+
+    // Set the state HERE, not inside the task, so waitUntilArm() called on the
+    // very next line can never read stale values.
+    const int myId = ++armMotionId;
+    armMotionStart  = arm.get_position();
+    armMotionTarget = targetAngle;
+    armMotionActive = true;
+
+    if (blocking) {
+        armMotionLoop(targetAngle, timeoutMs, myId);
+    } else {
+        pros::Task([=]() { armMotionLoop(targetAngle, timeoutMs, myId); });
+    }
+}
+// Returns true if the arm travelled `degrees`; false on timeout, finish-short, or cancel.
+bool waitUntilArm(double degrees, int timeoutMs = 3000) {
+    const int myId = armMotionId.load();
+    const double dir = (armMotionTarget >= armMotionStart) ? 1.0 : -1.0;
+    int elapsed = 0;
+
+    while (armMotionActive && myId == armMotionId.load() && elapsed < timeoutMs) {
+        if (dir * (arm.get_position() - armMotionStart) >= degrees) return true;
+        pros::delay(10);
+        elapsed += 10;
+    }
+    return false;
+}
+// Like chassis.waitUntilDone(), for the arm.
+void waitUntilArmDone(int timeoutMs = 3000) {
+    const int myId = armMotionId.load();
+    int elapsed = 0;
+    while (armMotionActive && myId == armMotionId.load() && elapsed < timeoutMs) {
+        pros::delay(10);
+        elapsed += 10;
+    }
+}
 //reset lift and claw
 void runR2Sequence() {
     // Disable lift PID so it does not fight the direct motor commands
@@ -1379,15 +1419,13 @@ void waitForArmAngle(double targetDegrees) {
 //? Test this
 //* Test This
 //! Test This
-// Drop-in replacement for your orbitGoal() in main.cpp (same name, same arguments).
-// Paste over the old function. Needs <algorithm> and <cmath> (already in your file via pros headers).
-
-// Drop-in replacement for orbitGoal() in main.cpp. Same name, same arguments as your original.
-// Both sides run at the same time on every loop. The driving side is fixed by `dir`,
-// so the sides can never swap roles when the heading error changes sign.
-
-inline void orbitGoal(double sweepDeg, int dir, double ratio = -0.6, double maxSpeed = 70,
-                      double minSpeed = 30, int timeoutMs = 3000, double push = 28) {
+// Orbit around a goal until the chassis faces targetHeading.
+//   targetHeading : GLOBAL heading in degrees, same frame as chassis.getPose().theta
+//   dir           : 1 = clockwise, -1 = counter-clockwise (picks which way it curves)
+// The rest of the arguments are identical to orbitGoal().
+inline void orbitGoal(double targetHeading, int dir, double ratio = -0.6,
+                               double maxSpeed = 70, double minSpeed = 30,
+                               int timeoutMs = 3000, double push = 28) {
     const double kP = 6;         // fast-side power per degree remaining
     const double kD = 6.0;       // brakes as the robot closes in
     const double dAlpha = 0.3;   // derivative filter: lower = smoother
@@ -1403,7 +1441,13 @@ inline void orbitGoal(double sweepDeg, int dir, double ratio = -0.6, double maxS
     };
 
     const double d = (dir >= 0) ? 1.0 : -1.0;
+
+    // Convert the global target into "degrees still to rotate in direction d", 0..360.
     double lastTheta = chassis.getPose().theta;
+    double sweepDeg = std::fmod(d * (targetHeading - lastTheta), 360.0);
+    if (sweepDeg < 0) sweepDeg += 360.0;
+    if (sweepDeg > 358.0) sweepDeg = 0;   // already facing it, don't go all the way around
+
     double swept = 0;                 // degrees rotated so far in the orbit direction
     double prevRem = sweepDeg, dFilt = 0, lastOut = 0;
     const uint32_t t0 = pros::millis();
@@ -1449,19 +1493,19 @@ inline void orbitGoal(double sweepDeg, int dir, double ratio = -0.6, double maxS
     }
     chassis.tank(0, 0, true);
 }
-
 struct PinGrabParams {
     float min_speed = 80;
     float max_speed = 30;
     float slow_down_dist = 24;
     double turn_timeout = 1000;
     double move_timeout = 3000;
+    float early_exit = 4;
 };
 
 inline void pinGrab(double pos_x, double pos_y, PinGrabParams params = {}) {
     chassis.turnToPoint(pos_x, pos_y, params.turn_timeout, {.forwards=false});
     chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .minSpeed=params.min_speed, .earlyExitRange=params.slow_down_dist});
-    chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .maxSpeed=params.max_speed});
+    chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .maxSpeed=params.max_speed, .minSpeed=params.max_speed, .earlyExitRange=params.early_exit});
 }
 
 #include "api.h"
@@ -1477,52 +1521,40 @@ inline void moveLiftSafe(double target_deg) {
     setLiftTarget(target_deg);
 }
 
-// 3. BACKGROUND TRIGGER: Starts arm, waits for arm to pass -60 deg, then moves lift
-inline void Ascend(
-                                double lift_target_deg,
-                                int timeout_ms = 2000) {
-    static std::atomic<int> command_id{0};
-    int my_id = ++command_id;
+// Flips the arm up and, once it is `trigger_deg` into the flip, raises the lift.
+// Returns immediately so drivetrain commands can start right after it.
+inline void Ascend(double lift_target_deg, double trigger_deg = 30, int timeout_ms = 2000) {
+    moveArmAuton(90, 3000, false);              // non-blocking, state is set before it returns
+    const int myId = armMotionId.load();
 
-    // Run your arm function in the background so it doesn't block
     pros::Task([=]() {
-        moveArmAuton(90);
-    });
-
-    // Monitor the arm in a separate background task
-    pros::Task([=]() {
-        int elapsed = 0;
-
-        while (elapsed < timeout_ms) {
-            if (my_id != command_id.load()) return;
-
-            // Divide by 100.0 for pros::Rotation (centidegrees -> degrees)
-            // Assuming verticalEnc tracks the arm based on previous context
-            double arm_pos = verticalEnc.get_position() / 100.0; 
-
-            if (arm_pos >= -60.0) {
-                break;
-            }
-
-            pros::delay(10);
-            elapsed += 10;
-        }
-
-        if (my_id == command_id.load()) {
+        if (myId != armMotionId.load()) return;                 // already replaced before we started
+        const bool reached = waitUntilArm(trigger_deg, timeout_ms);
+        if (reached && myId == armMotionId.load()) {            // arm got there and nobody cancelled
             moveLiftSafe(lift_target_deg);
         }
     });
 }
 
-
 inline void reset() {
-    // Instantly updates the background lift task target
-    moveLiftSafe(0); 
-    
-    // Runs your existing arm function in the background so it doesn't block the drivetrain
-    pros::Task([=]() {
-        moveArmAuton(-90);
-    });
+    moveLiftSafe(0);
+    moveArmAuton(-90, 3000, false);   // starting a new arm move also cancels any pending Ascend lift trigger
+}
+
+bool waitUntilLift(double angleDeg, int timeoutMs = 3000) {
+    const bool goingUp = liftTarget >= liftAngleNow;
+
+    // Target is short of the trigger angle, so it would never be reached.
+    if (goingUp ? (angleDeg > liftTarget) : (angleDeg < liftTarget)) return false;
+
+    int elapsed = 0;
+    while (elapsed < timeoutMs) {
+        if (!liftSensorOK) return false;
+        if (goingUp ? (liftAngleNow >= angleDeg) : (liftAngleNow <= angleDeg)) return true;
+        pros::delay(10);
+        elapsed += 10;
+    }
+    return false;
 }
 
 
@@ -1552,50 +1584,51 @@ void autonomous() {
     setLiftTarget(0);
     pros::delay(500);
     chassis.turnToHeading(0, 750, {.maxSpeed=60});
-    chassis.moveToPoint(0, -4, 1500, {.forwards = false, .minSpeed = 33});
-    chassis.moveToPoint(8, 20, 5000);
+    chassis.moveToPoint(0, -4, 500, {.forwards = false, .minSpeed = 33});
+    chassis.moveToPoint(8, 20, 2000);
     pros::delay(1000);
     reset();
 
 
     //! Scores pin 1
-    pinGrab(26, 42);
+    lemlib::Pose pin1(30, 46.889);
+    pinGrab(pin1.x, pin1.y, {.early_exit=6});
     claw.move_voltage(12000);
-        //? Ascend Phase
-        chassis.waitUntilDone();
         //? Move Phase
-        chassis.moveToPoint(24.5, 40, 3000, {.forwards=false});
-        chassis.turnToHeading(180, 1000);
-        chassis.moveToPoint(24.5, 24, 3000);
-        chassis.waitUntilDone();
+        chassis.turnToPoint(24, 24, 1000);
+        chassis.moveToPoint(24, 24, 2000);
+        chassis.waitUntil((pin1.distance(lemlib::Pose(24, 24)))-4);
         //? Descend Phase
-        moveArmAuton(90);
+        moveArmAuton(90, 3000, false);
         //! orbit manuever
-        orbitGoal(90, 1);
+        orbitGoal(-90, 1);
         chassis.waitUntilDone();
         claw.move_voltage(-12000);
-        pros::delay(500);
 
 
     //! Score pin 2
     chassis.setPose(0, 0, -90);
-    chassis.moveToPoint(2, 0, 3000, {.forwards=false, .maxSpeed=30});
+    chassis.moveToPoint(2.25, 0, 3000, {.forwards=false, .maxSpeed=30});
     chassis.waitUntilDone();
-    reset();
     claw.move_voltage(12000);
-    chassis.waitUntilDone();
+    moveArmAuton(-90);
+    waitUntilArm(30);
+    claw.brake();
+    waitUntilArmDone();
+    claw.move_voltage(12000);
+    pinGrab(3, 0);
         //? Ascend Phase
         //! Try Ascend();
-        moveArmAuton(90);
-        pros::delay(300);
-        setLiftTarget(110);
-        pros::delay(2000);
+        moveArmAuton(90, 3000, false);
+        waitForArmAngle(30);
+        setLiftTarget(50);
+        waitUntilLift(30);
         //? Move Phase
         chassis.moveToPoint(0, 0, 3000);
-        chassis.waitUntilDone();
+        chassis.waitUntil(1.75);
         //? Descend Phase
-        setLiftTarget(70);
-        pros::delay(500);
+        setLiftTarget(30);
+        waitUntilLift(35);
         claw.move_voltage(-12000);
         pros::delay(300);
 /*
