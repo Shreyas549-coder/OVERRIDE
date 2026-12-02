@@ -1575,32 +1575,32 @@ void autonomous() {
     chassis.setPose(0, 0, 180);
     claw.move_voltage(12000);
 
-    //! pulls toggle out
+    //! pulls toggle up
     setLiftTarget(145);
     chassis.moveToPoint(0, 8, 750, {.forwards=false, .minSpeed = 33});
     chassis.waitUntilDone();
 
     //! flips the toggle
     setLiftTarget(0);
-    pros::delay(500);
+    waitUntilLift(100);
     chassis.turnToHeading(0, 750, {.maxSpeed=60});
-    chassis.moveToPoint(0, -4, 500, {.forwards = false, .minSpeed = 33});
-    chassis.moveToPoint(8, 20, 2000);
-    pros::delay(1000);
+    chassis.moveToPoint(0, -4, 500, {.forwards = false, .minSpeed = 33, .earlyExitRange=3});
+    chassis.moveToPoint(8, 20, 2000, {.minSpeed=80, .earlyExitRange=60});
     reset();
 
 
     //! Scores pin 1
-    lemlib::Pose pin1(30, 46.889);
-    pinGrab(pin1.x, pin1.y, {.early_exit=6});
+    pinGrab(30, 46.889, {.early_exit=6});
     claw.move_voltage(12000);
         //? Move Phase
         chassis.turnToPoint(24, 24, 1000);
+        lemlib::Pose pin1(chassis.getPose().x, chassis.getPose().y);
         chassis.moveToPoint(24, 24, 2000);
         chassis.waitUntil((pin1.distance(lemlib::Pose(24, 24)))-4);
         //? Descend Phase
         moveArmAuton(90, 3000, false);
         //! orbit manuever
+        chassis.cancelMotion();
         orbitGoal(-90, 1);
         chassis.waitUntilDone();
         claw.move_voltage(-12000);
@@ -1611,8 +1611,8 @@ void autonomous() {
     chassis.moveToPoint(2.25, 0, 3000, {.forwards=false, .maxSpeed=30});
     chassis.waitUntilDone();
     claw.move_voltage(12000);
-    moveArmAuton(-90);
-    waitUntilArm(30);
+    moveArmAuton(-90, 3000, false);
+    waitUntilArm(30, 1500);
     claw.brake();
     waitUntilArmDone();
     claw.move_voltage(12000);
