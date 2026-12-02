@@ -61,7 +61,7 @@ void skills() {
         moveArmAuton(90, 3000, false);
         waitForArmAngle(30);
         setLiftTarget(110);
-        pros::delay(2000);
+        pros::delay(500);
         //? Move Phase
         chassis.moveToPoint(0, 0, 3000);
         chassis.waitUntilDone();
