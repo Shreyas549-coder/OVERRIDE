@@ -46,7 +46,7 @@ void skills() {
 
 
     //! Score pin 2
-    chassis.setPose(0, 0, -90);
+    chassis.setPose(0, 0, chassis.getPose().theta);
     chassis.moveToPoint(2.25, 0, 2500, {.forwards=false, .maxSpeed=30});
     chassis.waitUntilDone();
     moveArmAuton(-90, 3000, false);
@@ -77,7 +77,7 @@ void skills() {
     for (int i=3; i<=4; i++) {
         //! Return to Loader for pin i
         //* reinit pose
-        chassis.setPose(0, 0, -90);
+        chassis.setPose(0, 0, chassis.getPose().theta);
         //* move back + Reset
         chassis.moveToPoint(24, 0, 3000, {.forwards=false, .maxSpeed=60});
         chassis.waitUntil(4);
@@ -110,7 +110,7 @@ void skills() {
 
     //! return to loader for pin
     //* reinit pose
-    chassis.setPose(0, 0, -90);
+    chassis.setPose(0, 0, chassis.getPose().theta);
     //* move back + Reset
     chassis.moveToPoint(24, 0, 3000, {.forwards=false, .maxSpeed=60});
     chassis.waitUntil(4);
@@ -124,11 +124,11 @@ void skills() {
     
     //! head to goal 2 for reset + init score
     //* move back
-    chassis.moveToPoint(26, 12, 3000, {.maxSpeed=60});
+    chassis.moveToPoint(25, 5, 3000, {.maxSpeed=60});
         //? Move Phase
         chassis.turnToHeading(-45, 1000);
         //TODO currently 10 inches diaganolly
-        chassis.moveToPoint(15, 22, 3000, {.maxSpeed=60});
+        chassis.moveToPoint(20, 10, 3000, {.maxSpeed=60});
         //? Descend Phase
         moveArmAuton(90);
         pros::delay(1000);
