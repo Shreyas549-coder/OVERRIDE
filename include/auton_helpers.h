@@ -2,8 +2,8 @@
 
 
 void orbitGoal(double targetHeading, int dir, double ratio = -0.6,
-                               double maxSpeed = 70, double minSpeed = 30,
-                               int timeoutMs = 3000, double push = 28);
+                               double maxSpeed = 80, double minSpeed = 40,
+                               int timeoutMs = 3500, double push = 32);
 struct PinGrabParams {
     float min_speed = 80;
     float max_speed = 30;

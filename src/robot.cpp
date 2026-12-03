@@ -15,7 +15,7 @@ pros::Motor arm(15);
 pros::Imu imu(21);
 pros::AIVision aivision(14);
 pros::Rotation verticalEnc(-18);
-pros::Rotation liftRot(13);
+pros::Rotation liftRot(5);
 
 
 lemlib::TrackingWheel vertical(&verticalEnc, 2, -0.5);
