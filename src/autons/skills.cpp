@@ -30,13 +30,13 @@ void skills() {
 
 
     //! Scores pin 1
-    pinGrab(26, 42);
+    pinGrab(26, 42, {.early_exit=6});
     claw.move_voltage(12000);
         //? Move Phase
         chassis.turnToPoint(24, 24, 1000);
         lemlib::Pose pin1(chassis.getPose().x, chassis.getPose().y);
         chassis.moveToPoint(24, 24, 2000);
-        chassis.waitUntil((pin1.distance(lemlib::Pose(24, 24)))-6);
+        chassis.waitUntilDone();
         //? Descend Phase
         moveArmAuton(90, 3000, false);
         //! orbit manuever
@@ -48,14 +48,13 @@ void skills() {
 
     //! Score pin 2
     chassis.setPose(0, 0, -90);
-    chassis.moveToPoint(2.5, 0, 3000, {.forwards=false, .maxSpeed=30});
-    chassis.waitUntilDone();    
+    chassis.moveToPoint(2.25, 0, 2500, {.forwards=false, .maxSpeed=30});
+    chassis.waitUntilDone();
     moveArmAuton(-90, 3000, false);
-    pros::delay(200);
+    pros::delay(300);
     claw.move_voltage(12000);
+    chassis.moveToPoint(0, 0, 1000);
     pros::delay(500);
-    chassis.moveToPoint(-1, 0, 2000);
-    pros::delay(400);
     pinGrab(3, 0);
         //? Ascend Phase
         moveArmAuton(90, 3000, false);
@@ -64,16 +63,16 @@ void skills() {
         pros::delay(500);
         //? Move Phase
         chassis.moveToPoint(0, 0, 3000);
-        chassis.waitUntilDone();
+        chassis.waitUntil(1.75);
         //? Descend Phase
-        setLiftTarget(40);
-        pros::delay(500);
+        setLiftTarget(30);
+        waitUntilLift(35);
         claw.move_voltage(-12000);
         pros::delay(300);
 
     //! Dont mess with index 0 its js there to make it easier for us to start list at 1
     //Todo double check lift heights
-    const double RAISE_HEIGHTS[5] = {0, 0, 70, 150, 210};
+    const double RAISE_HEIGHTS[5] = {0, 0, 50, 150, 210};
     const double LOWER_HEIGHTS[5] = {0, 0, 20, 110, 150};
     
     for (int i=3; i<=4; i++) {
@@ -87,8 +86,8 @@ void skills() {
         claw.move_voltage(12000);
         //* turn + grab pin
         chassis.turnToHeading(0, 1000);
-        chassis.moveToPoint(25, 18, 3000, {.forwards=false, .minSpeed=80, .earlyExitRange=6});
-        chassis.moveToPoint(25, 18, 3000, {.forwards=false, .maxSpeed=30});
+        chassis.moveToPoint(25, -12, 3000, {.forwards=false, .minSpeed=80, .earlyExitRange=6});
+        chassis.moveToPoint(25, -12, 3000, {.forwards=false, .maxSpeed=30});
         chassis.waitUntilDone();
 
         //! Score Pin i
@@ -101,7 +100,7 @@ void skills() {
             setLiftTarget(RAISE_HEIGHTS[i]);
             waitUntilLift(30);
             //? Move Phase
-            chassis.moveToPoint(0, 0, 3000);
+            chassis.moveToPoint(-2, 0, 3000);
             chassis.waitUntil(22);
             //? Descend Phase
             setLiftTarget(LOWER_HEIGHTS[i]);

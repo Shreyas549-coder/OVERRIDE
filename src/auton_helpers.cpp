@@ -80,7 +80,7 @@ void orbitGoal(double targetHeading, int dir, double ratio,
 void pinGrab(double pos_x, double pos_y, PinGrabParams params) {
     chassis.turnToPoint(pos_x, pos_y, params.turn_timeout, {.forwards=false});
     chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .minSpeed=params.min_speed, .earlyExitRange=params.slow_down_dist});
-    chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .maxSpeed=params.max_speed});
+    chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .maxSpeed=params.max_speed, .minSpeed=params.max_speed, .earlyExitRange=params.early_exit});
 }
 
 void reset() {
