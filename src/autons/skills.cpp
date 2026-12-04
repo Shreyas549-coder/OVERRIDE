@@ -107,7 +107,7 @@ void skills() {
             setLiftTarget(LOWER_HEIGHTS[i]);
             waitUntilLift(LOWER_HEIGHTS[i]+10);
             claw.move_voltage(-12000);
-            pros::delay(300);
+            pros::delay(100);
     }
 
     //! return to loader for pin
@@ -166,7 +166,7 @@ void skills() {
         setLiftTarget(LOWER_HEIGHTS[i]);
             waitUntilLift(LOWER_HEIGHTS[i+10]);
             claw.move_voltage(-12000);
-            pros::delay(300);
+            pros::delay(100);
     }
 
 
