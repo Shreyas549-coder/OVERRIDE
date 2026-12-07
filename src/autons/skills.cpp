@@ -32,11 +32,12 @@ void skills() {
 
 
     //! Scores pin 1
-    pinGrab(24, 41, {.early_exit=6});
+    pinGrab(26, 43, {.early_exit=6});
     claw.move_voltage(12000);
         //? Move Phase
-        chassis.turnToPoint(20, 24, 1000);
-        chassis.moveToPoint(20, 24, 1200);
+        chassis.turnToPoint(20, 21, 1000);
+        lemlib::Pose pin1(chassis.getPose().x, chassis.getPose().y);
+        chassis.moveToPoint(20, 21, 1000);
         chassis.waitUntilDone();
         //? Descend Phase
         moveArmAuton(90, 3000, false);
@@ -48,14 +49,14 @@ void skills() {
 
     //! Score pin 2
     chassis.setPose(0, 0, chassis.getPose().theta);
-    chassis.moveToPoint(2.5, 0, 2500, {.forwards=false, .maxSpeed=30});
+    chassis.moveToPoint(2.75, 0, 2500, {.forwards=false, .maxSpeed=30});
     chassis.waitUntilDone();
     moveArmAuton(-90, 3000, false);
-    pros::delay(400);
+    pros::delay(350);
     claw.move_voltage(12000);
     chassis.moveToPoint(-1, 0, 1000);
-    pros::delay(1000);
-    chassis.moveToPoint(7, 0, 3000, {.maxSpeed=30});
+    pros::delay(750);
+    chassis.moveToPoint(8, 0, 3000, {.forwards=false, .maxSpeed=30});
     chassis.waitUntilDone();
         //? Ascend Phase
         moveArmAuton(90, 3000, false);
@@ -66,10 +67,10 @@ void skills() {
         chassis.moveToPoint(-1, 0, 3000);
         chassis.waitUntil(1.75);
         //? Descend Phase
-        setLiftTarget(30);
-        pros::delay(500);
+        setLiftTarget(60);
+        pros::delay(1000);
         claw.move_voltage(-12000);
-        pros::delay(300);
+        pros::delay(500);
 
     //! Dont mess with index 0 its js there to make it easier for us to start list at 1
     //Todo double check lift heights
@@ -87,26 +88,26 @@ void skills() {
         claw.move_voltage(12000);
         //* turn + grab pin
         chassis.turnToHeading(0, 1000);
-        chassis.moveToPoint(25, -12, 3000, {.forwards=false, .minSpeed=80, .earlyExitRange=12});
+        chassis.moveToPoint(25, -12, 3000, {.forwards=false, .minSpeed=80, .earlyExitRange=6});
         chassis.moveToPoint(25, -12, 3000, {.forwards=false, .maxSpeed=30});
         chassis.waitUntilDone();
 
         //! Score Pin i
         //* Exit loader + turn
-        chassis.moveToPoint(25, 0, 3000, {.maxSpeed=80});
-        chassis.waitUntil(4);
+        chassis.moveToPoint(25, 2, 3000, {.maxSpeed=80});
             //? Ascend Phase
+            chassis.waitUntil(3);
             moveArmAuton(90, 3000, false);
             pros::delay(200);
             setLiftTarget(RAISE_HEIGHTS[i]);
-            chassis.turnToHeading(-90, 1000);
             //? Move Phase
-            chassis.moveToPoint(-5, 0, 1500, {.maxSpeed=80, .minSpeed=60, .earlyExitRange=24});
-            chassis.moveToPoint(-5, 0, 1500, {.maxSpeed=60});
+            chassis.turnToHeading(-90, 1000);
+            chassis.moveToPoint(-5, 2, 1200, {.maxSpeed=80, .minSpeed=60, .earlyExitRange=24});
+            chassis.moveToPoint(-5, 2, 1200, {.maxSpeed=60});
             chassis.waitUntil(22);
             //? Descend Phase
             setLiftTarget(LOWER_HEIGHTS[i]);
-            waitUntilLift(LOWER_HEIGHTS[i]+10);
+            waitUntilLift(LOWER_HEIGHTS[i]+5);
             claw.move_voltage(-12000);
             pros::delay(100);
     }
@@ -148,8 +149,8 @@ void skills() {
     claw.move_voltage(12000);
     //* turn + grab pin
     chassis.turnToHeading(0, 1000);
-    chassis.moveToPoint(28, -10, 1500, {.forwards=false, .minSpeed=127, .earlyExitRange=12});
-    chassis.moveToPoint(28, -10, 1500, {.forwards=false, .maxSpeed=30});
+    chassis.moveToPoint(26.5, -10, 1500, {.forwards=false, .minSpeed=127, .earlyExitRange=6});
+    chassis.moveToPoint(26.5, -10, 1500, {.forwards=false, .maxSpeed=30});
     chassis.waitUntilDone();
 
         //! Score Pin i
@@ -160,12 +161,12 @@ void skills() {
             pros::delay(200);
             setLiftTarget(RAISE_HEIGHTS[i]);
             chassis.turnToHeading(-45, 1000);
-        chassis.moveToPoint(17, 20, 1200, {.maxSpeed=80});
+        chassis.moveToPoint(17, 20, 750, {.maxSpeed=80});
         chassis.waitUntilDone();
         
         //? Descend Phase
         setLiftTarget(LOWER_HEIGHTS[i]);
-            waitUntilLift(LOWER_HEIGHTS[i+10]);
+            waitUntilLift(LOWER_HEIGHTS[i]);
             claw.move_voltage(-12000);
             pros::delay(100);
     }
@@ -191,13 +192,14 @@ void skills() {
     moveArmAuton(90);
     chassis.turnToHeading(-90, 1000);
     //* toggle motion + move to goal + score
-    chassis.moveToPoint(34, 50, 2000, {.forwards=false});
-    chassis.moveToPoint(-10, 62, 3000);
-    chassis.turnToPoint(-30, 50, 1000);
+    chassis.moveToPoint(34, 50, 750, {.forwards=false});
+    chassis.moveToPoint(-30, 50, 6000, {.minSpeed=80, .earlyExitRange=24});
+    chassis.waitUntil(10);
         //? Ascend Phase
         setLiftTarget(150);
         //? Move Phase
-        chassis.moveToPoint(-30, 50, 3000);
+        chassis.moveToPoint(-30, 50, 3000, {.maxSpeed=60});
+        chassis.waitUntilDone();
         //? Descend Phase
         setLiftTarget(70);
         pros::delay(500);
