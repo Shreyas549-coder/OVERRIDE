@@ -7,8 +7,8 @@ const double  ARM_TARGET_TOLERANCE = 4.0;
 const int32_t ARM_MAX_VOLTAGE      = 12000;
 const int32_t ARM_MEDIUM_VOLTAGE   = 12000;
 const int32_t ARM_APPROACH_VOLTAGE = 12000;
-const int32_t ARM_FINAL_VOLTAGE    = 2500;
-const int32_t ARM_HOLD_VOLTAGE     = 3500;
+const int32_t ARM_FINAL_VOLTAGE    = 5000;
+const int32_t ARM_HOLD_VOLTAGE     = 5000;
 
 // blocking = true  -> returns when the arm is done
 // blocking = false -> starts the move and returns immediately; pair it with waitUntilArm()

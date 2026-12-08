@@ -67,7 +67,7 @@ void skills() {
         chassis.moveToPoint(-1, 0, 3000);
         chassis.waitUntil(1.75);
         //? Descend Phase
-        setLiftTarget(60);
+        setLiftTarget(50);
         pros::delay(1000);
         claw.move_voltage(-12000);
         pros::delay(500);
@@ -108,6 +108,7 @@ void skills() {
             //? Descend Phase
             setLiftTarget(LOWER_HEIGHTS[i]);
             waitUntilLift(LOWER_HEIGHTS[i]+5);
+            pros::delay(200);
             claw.move_voltage(-12000);
             pros::delay(100);
     }
@@ -193,7 +194,7 @@ void skills() {
     chassis.turnToHeading(-90, 1000);
     //* toggle motion + move to goal + score
     chassis.moveToPoint(34, 50, 750, {.forwards=false});
-    chassis.moveToPose(-10, 62, -14, 3000, {.lead=0.8, .minSpeed=100, .earlyExitRange=12});
+    chassis.moveToPose(-10, 72, -14, 3000, {.lead=0.8, .minSpeed=100, .earlyExitRange=12});
     chassis.waitUntilDone();
         //? Ascend Phase
         setLiftTarget(150);
