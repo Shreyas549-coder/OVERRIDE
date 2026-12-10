@@ -4,11 +4,29 @@
 // ---- arm constants ----
 const double  ARM_TARGET_TOLERANCE = 4.0;
 
-const int32_t ARM_MAX_VOLTAGE      = 12000;
-const int32_t ARM_MEDIUM_VOLTAGE   = 12000;
-const int32_t ARM_APPROACH_VOLTAGE = 12000;
-const int32_t ARM_FINAL_VOLTAGE    = 2500;
-const int32_t ARM_HOLD_VOLTAGE     = 3500;
+// Voltages copied from the driver scoring macro (driver_scoring.cpp), by direction.
+// Positive target = flip forward, negative target = move back to rest.
+//   forward travel  = SEQ_FLIP_VOLTAGE            = 12000
+//   forward hold    = SEQ_FLIP_HOLD_VOLTAGE       = 5500  (presses down)
+//   back travel     = SEQ_RESET_ARM_BACK_VOLTAGE  = 6000
+//   back hold       = the driver just brakes at rest, so this keeps the old auton 4000
+const int32_t ARM_FORWARD_VOLTAGE      = 12000;
+const int32_t ARM_FORWARD_HOLD_VOLTAGE = 5500;
+const int32_t ARM_BACK_VOLTAGE         = 6000;
+const int32_t ARM_BACK_HOLD_VOLTAGE    = 4000;
+
+// Old names kept so other files still compile.
+const int32_t ARM_MAX_VOLTAGE      = ARM_FORWARD_VOLTAGE;
+const int32_t ARM_MEDIUM_VOLTAGE   = ARM_FORWARD_VOLTAGE;
+const int32_t ARM_APPROACH_VOLTAGE = ARM_FORWARD_VOLTAGE;
+const int32_t ARM_FINAL_VOLTAGE    = ARM_BACK_VOLTAGE;
+const int32_t ARM_HOLD_VOLTAGE     = ARM_FORWARD_HOLD_VOLTAGE;
+
+// Stall protection, same as the driver flip: after ARM_STALL_GRACE_MS, if the arm
+// is slower than ARM_STALL_VELOCITY (rpm) it has hit its end stop, so the move ends
+// and drops to hold voltage instead of pushing until the timeout.
+const int     ARM_STALL_GRACE_MS   = 300;
+const double  ARM_STALL_VELOCITY   = 5.0;
 
 // blocking = true  -> returns when the arm is done
 // blocking = false -> starts the move and returns immediately; pair it with waitUntilArm()

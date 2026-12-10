@@ -1,5 +1,6 @@
 #include "autons.h"
 #include "lemlib/chassis/chassis.hpp"
+#include "pros/motors.h"
 #include "robot.h"
 #include "auton_helpers.h"
 #include "lift.h"
@@ -35,14 +36,14 @@ void skills() {
     pinGrab(26, 43, {.early_exit=6});
     claw.move_voltage(12000);
         //? Move Phase
-        chassis.turnToPoint(20, 21, 1000);
+        chassis.turnToPoint(20, 21, 500);
         lemlib::Pose pin1(chassis.getPose().x, chassis.getPose().y);
         chassis.moveToPoint(20, 21, 1000);
         chassis.waitUntilDone();
         //? Descend Phase
         moveArmAuton(90, 3000, false);
         //! orbit manuever
-        orbitGoal(-90, 1);
+        orbitGoal(-90, 1, -0.6, 80, 40, 2500, 35);
         chassis.waitUntilDone();
         claw.move_voltage(-12000);
 
@@ -87,7 +88,7 @@ void skills() {
         reset();
         claw.move_voltage(12000);
         //* turn + grab pin
-        chassis.turnToHeading(0, 1000);
+        chassis.turnToHeading(0, 700);
         chassis.moveToPoint(25, -12, 3000, {.forwards=false, .minSpeed=80, .earlyExitRange=6});
         chassis.moveToPoint(25, -12, 3000, {.forwards=false, .maxSpeed=30});
         chassis.waitUntilDone();
@@ -98,13 +99,13 @@ void skills() {
             //? Ascend Phase
             chassis.waitUntil(3);
             moveArmAuton(90, 3000, false);
-            pros::delay(200);
+            chassis.waitUntil(8);
             setLiftTarget(RAISE_HEIGHTS[i]);
             //? Move Phase
             chassis.turnToHeading(-90, 1000);
-            chassis.moveToPoint(-5, 2, 1200, {.maxSpeed=80, .minSpeed=60, .earlyExitRange=24});
-            chassis.moveToPoint(-5, 2, 1200, {.maxSpeed=60});
-            chassis.waitUntil(22);
+            chassis.moveToPoint(-5, 3, 1200, {.maxSpeed=80, .minSpeed=60, .earlyExitRange=24});
+            chassis.moveToPoint(-5, 3, 1200, {.maxSpeed=60});
+            chassis.waitUntil(16);
             //? Descend Phase
             setLiftTarget(LOWER_HEIGHTS[i]);
             waitUntilLift(LOWER_HEIGHTS[i]+5);
@@ -120,6 +121,7 @@ void skills() {
     chassis.moveToPoint(24, 0, 3000, {.forwards=false, .maxSpeed=80});
     chassis.waitUntil(4);
     reset();
+    moveArmAuton(-90, 3000, false);
     claw.move_voltage(12000);
     //* turn + grab pin
     chassis.turnToHeading(0, 1000);
@@ -144,7 +146,7 @@ void skills() {
     for (int i=2; i<=4; i++) {
         //! return to loader for pin i
     //* move back + Reset
-    chassis.moveToPoint(26, 8, 3000, {.forwards=false, .maxSpeed=80});
+    chassis.moveToPoint(26, 8, 1500, {.forwards=false, .maxSpeed=80});
     chassis.waitUntil(4);
     reset();
     claw.move_voltage(12000);
@@ -156,15 +158,14 @@ void skills() {
 
         //! Score Pin i
         //* move back
-    chassis.moveToPoint(25, 12, 3000, {.maxSpeed=80});
+    chassis.moveToPoint(25, 12, 1500, {.maxSpeed=80});
         //? Move Phase
         moveArmAuton(90, 3000, false);
             pros::delay(200);
             setLiftTarget(RAISE_HEIGHTS[i]);
             chassis.turnToHeading(-45, 1000);
         chassis.moveToPoint(17, 20, 750, {.maxSpeed=80});
-        chassis.waitUntilDone();
-        
+        chassis.waitUntil(6);
         //? Descend Phase
         setLiftTarget(LOWER_HEIGHTS[i]);
             waitUntilLift(LOWER_HEIGHTS[i]);
@@ -180,6 +181,7 @@ void skills() {
         chassis.moveToPoint(27, 10, 3000, {.forwards=false, .maxSpeed=80});
     chassis.waitUntil(4);
     reset();
+    moveArmAuton(-90, 3000, false);
     claw.move_voltage(12000);
     //* turn + grab pin
     chassis.turnToHeading(0, 1000);
@@ -189,17 +191,18 @@ void skills() {
     
     //! Move to toggle + toggle
     //* move to toggle + turn + move arm
-    chassis.moveToPoint(27, 50, 5000);
+    chassis.moveToPoint(28, 50, 5000);
     moveArmAuton(90);
     chassis.turnToHeading(-90, 1000);
     //* toggle motion + move to goal + score
     chassis.moveToPoint(34, 50, 750, {.forwards=false});
-    chassis.moveToPose(-10, 72, -14, 3000, {.lead=0.8, .minSpeed=100, .earlyExitRange=12});
-    chassis.waitUntilDone();
+    chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
+    chassis.moveToPose(-10, 62, -104, 3000, {.lead=0.4, .minSpeed=100, .earlyExitRange=7});
+    chassis.waitUntil(4);
         //? Ascend Phase
         setLiftTarget(150);
         //? Move Phase
-        chassis.moveToPose(-30, 50, -135, 3000, {.lead=0.6, .minSpeed=100});
+        chassis.moveToPose(-26, 47, -135, 3000, {.lead=0.4, .minSpeed=100});
         chassis.waitUntilDone();
         //? Descend Phase
         setLiftTarget(70);

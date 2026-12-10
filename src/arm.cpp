@@ -10,6 +10,8 @@ static double armMotionStart  = 0;              // arm position when the move be
 static double armMotionTarget = 0;
 
 // The actual move loop. Quits quietly if a newer arm move has taken over.
+// Same voltage behavior as the driver scoring macro, by direction: forward 12000,
+// back 6000, then a steady hold voltage once it arrives or hits its end stop.
 static void armMotionLoop(double targetAngle, int timeoutMs, int myId) {
     int elapsed = 0;
 
@@ -19,13 +21,17 @@ static void armMotionLoop(double targetAngle, int timeoutMs, int myId) {
         const double error = targetAngle - arm.get_position();
         if (std::fabs(error) <= ARM_TARGET_TOLERANCE) break;
 
-        arm.move_voltage(error > 0 ? ARM_MAX_VOLTAGE : -ARM_MAX_VOLTAGE);
+        // Stalled against an end stop: stop pushing at full power (this is what burns the motor).
+        if (elapsed >= ARM_STALL_GRACE_MS && std::fabs(arm.get_actual_velocity()) < ARM_STALL_VELOCITY) break;
+
+        // Direction matters, same as the driver macro: full power forward, gentler going back.
+        arm.move_voltage(error > 0 ? ARM_FORWARD_VOLTAGE : -ARM_BACK_VOLTAGE);
         pros::delay(10);
         elapsed += 10;
     }
 
-    if (myId == armMotionId.load()) {                    // arrived or timed out
-        arm.move_voltage(targetAngle > 0 ? ARM_HOLD_VOLTAGE : -ARM_HOLD_VOLTAGE);
+    if (myId == armMotionId.load()) {                    // arrived, stalled, or timed out
+        arm.move_voltage(targetAngle > 0 ? ARM_FORWARD_HOLD_VOLTAGE : -ARM_BACK_HOLD_VOLTAGE);
         armMotionActive = false;
     }
 }
