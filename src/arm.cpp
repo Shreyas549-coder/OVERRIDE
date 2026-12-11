@@ -8,6 +8,7 @@ static std::atomic<int>  armMotionId{0};        // bumps every call, so a new mo
 static std::atomic<bool> armMotionActive{false};
 static double armMotionStart  = 0;              // arm position when the move began
 static double armMotionTarget = 0;
+static bool   armCoasting = false;              // true = armReleaseToBands() left the arm coasting; next moveArmAuton() re-holds it
 
 // The actual move loop. Quits quietly if a newer arm move has taken over.
 // Same voltage behavior as the driver scoring macro, by direction: forward 12000,
@@ -41,6 +42,12 @@ static void armMotionLoop(double targetAngle, int timeoutMs, int myId) {
 void moveArmAuton(double targetAngle, int timeoutMs, bool blocking) {
     targetAngle = (targetAngle >= 0) ? 90.0 : -90.0;
 
+    // Coming out of armReleaseToBands(): normal auton control again.
+    if (armCoasting) {
+        arm.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+        armCoasting = false;
+    }
+
     // Set the state HERE, not inside the task, so waitUntilArm() called on the
     // very next line can never read stale values.
     const int myId = ++armMotionId;
@@ -53,6 +60,35 @@ void moveArmAuton(double targetAngle, int timeoutMs, bool blocking) {
     } else {
         pros::Task([=]() { armMotionLoop(targetAngle, timeoutMs, myId); });
     }
+}
+
+// Coast the arm so the rubber bands pull it up and it stops dragging.
+//   maxMs = 0 (default): returns right away and the arm keeps coasting until the NEXT
+//                        moveArmAuton() call, which puts it back in HOLD mode itself.
+//   maxMs > 0:           also waits until the arm stops moving (or maxMs), then goes
+//                        back to HOLD at wherever the bands left it, and blocks while it waits.
+void armReleaseToBands(int maxMs) {
+    ++armMotionId;                    // cancels any running arm move / task so it stops driving the arm
+    armMotionActive = false;
+
+    arm.set_brake_mode(pros::E_MOTOR_BRAKE_COAST);
+    arm.move_voltage(0);
+
+    if (maxMs <= 0) {
+        armCoasting = true;           // moveArmAuton() clears this
+        return;
+    }
+
+    int elapsed = 0;
+    while (elapsed < maxMs) {
+        pros::delay(10);
+        elapsed += 10;
+        if (elapsed >= ARM_RELEASE_MIN_MS && std::fabs(arm.get_actual_velocity()) < ARM_STALL_VELOCITY) break;
+    }
+
+    armCoasting = false;
+    arm.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+    arm.brake();
 }
 
 // Returns true if the arm travelled `degrees`; false on timeout, finish-short, or cancel.

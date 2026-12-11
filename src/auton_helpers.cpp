@@ -9,8 +9,8 @@
 void orbitGoal(double targetHeading, int dir, double ratio,
                double maxSpeed, double minSpeed,
                int timeoutMs, double push) {
-    const double kP = 6;         // fast-side power per degree remaining
-    const double kD = 6.0;       // brakes as the robot closes in
+    const double kP = 8;         // fast-side power per degree remaining
+    const double kD = 7.0;       // brakes as the robot closes in
     const double dAlpha = 0.3;   // derivative filter: lower = smoother
     const double slew = 8;       // max change in output per 10 ms loop (soft start)
     const double tolDeg = 2.0;
@@ -79,7 +79,6 @@ void orbitGoal(double targetHeading, int dir, double ratio,
 
 void pinGrab(double pos_x, double pos_y, PinGrabParams params) {
     chassis.turnToPoint(pos_x, pos_y, params.turn_timeout, {.forwards=false});
-    chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .minSpeed=params.min_speed, .earlyExitRange=params.slow_down_dist});
     chassis.moveToPoint(pos_x, pos_y, params.move_timeout, {.forwards=false, .maxSpeed=params.max_speed, .minSpeed=params.max_speed, .earlyExitRange=params.early_exit});
 }
 

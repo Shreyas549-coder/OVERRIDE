@@ -12,8 +12,8 @@ const double  ARM_TARGET_TOLERANCE = 4.0;
 //   back hold       = the driver just brakes at rest, so this keeps the old auton 4000
 const int32_t ARM_FORWARD_VOLTAGE      = 12000;
 const int32_t ARM_FORWARD_HOLD_VOLTAGE = 5500;
-const int32_t ARM_BACK_VOLTAGE         = 6000;
-const int32_t ARM_BACK_HOLD_VOLTAGE    = 4000;
+const int32_t ARM_BACK_VOLTAGE         = 12000;
+const int32_t ARM_BACK_HOLD_VOLTAGE    = 5500;
 
 // Old names kept so other files still compile.
 const int32_t ARM_MAX_VOLTAGE      = ARM_FORWARD_VOLTAGE;
@@ -27,6 +27,15 @@ const int32_t ARM_HOLD_VOLTAGE     = ARM_FORWARD_HOLD_VOLTAGE;
 // and drops to hold voltage instead of pushing until the timeout.
 const int     ARM_STALL_GRACE_MS   = 300;
 const double  ARM_STALL_VELOCITY   = 5.0;
+const int     ARM_RELEASE_MIN_MS   = 100;   // armReleaseToBands waits at least this long before checking for "stopped"
+
+// Lets go of the arm so the rubber bands pull it up and it stops dragging.
+// It cancels any arm move that is running and coasts the arm at 0 V.
+//   maxMs = 0 (default): returns immediately; the arm keeps coasting until the NEXT
+//                        moveArmAuton() call, which restores HOLD mode itself.
+//   maxMs > 0:           blocks until the arm stops moving (or maxMs), then restores
+//                        HOLD mode and holds wherever the bands left it.
+void armReleaseToBands(int maxMs = 0);
 
 // blocking = true  -> returns when the arm is done
 // blocking = false -> starts the move and returns immediately; pair it with waitUntilArm()
