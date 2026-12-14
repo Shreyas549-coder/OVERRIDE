@@ -36,6 +36,7 @@ void skills() {
     pinGrab(23, 43, {.early_exit=6});
         //? Move Phase
         chassis.turnToPoint(22, 21, 500);
+        armReleaseToBands();
         claw.move_voltage(3000);
         chassis.moveToPoint(22, 21, 1000);
         chassis.waitUntilDone();
@@ -89,6 +90,7 @@ void skills() {
         claw.move_voltage(12000);
         //* turn + grab pin
         chassis.turnToHeading(0, 700);
+        moveArmAuton(-90, 3000, false);
         chassis.moveToPoint(25, -12, 3000, {.forwards=false, .minSpeed=80, .earlyExitRange=6});
         chassis.moveToPoint(25, -12, 3000, {.forwards=false, .maxSpeed=30});
         chassis.waitUntilDone();
@@ -124,6 +126,7 @@ void skills() {
     claw.move_voltage(12000);
     //* turn + grab pin
     chassis.turnToHeading(0, 1000);
+    moveArmAuton(-90, 3000, false);
     chassis.moveToPoint(25, -12, 3000, {.forwards=false, .minSpeed=127, .earlyExitRange=6});
     chassis.moveToPoint(25, -12, 3000, {.forwards=false, .maxSpeed=30});
     chassis.waitUntilDone();
@@ -184,7 +187,6 @@ void skills() {
         chassis.moveToPoint(27, 10, 3000, {.forwards=false, .maxSpeed=80});
     chassis.waitUntil(4);
     reset();
-    moveArmAuton(-90, 3000, false);
     claw.move_voltage(12000);
     //* turn + grab pin
     chassis.turnToHeading(0, 1000);
