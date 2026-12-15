@@ -57,7 +57,7 @@ static const double LIFT_DOWN_SCALE = 0.7;
 // a lower target creates a large negative PID command.
 static const double LIFT_AUTON_DOWN_MAX = 85.0;
 static const double LIFT_AUTON_DOWN_SLEW = 35.0;
-static const double LIFT_AUTON_BOTTOM_HOLD = 20.0; // move() units, only at a 0-degree target
+static const double LIFT_AUTON_BOTTOM_HOLD = 30.0; // move() units, only at a 0-degree target
 
 static double liftSlewRate = 60;   // output change allowed per 10 ms loop, tune this LAST
 static const double maxVoltage = 127;

@@ -10,10 +10,10 @@ const double  ARM_TARGET_TOLERANCE = 4.0;
 //   forward hold    = SEQ_FLIP_HOLD_VOLTAGE       = 5500  (presses down)
 //   back travel     = SEQ_RESET_ARM_BACK_VOLTAGE  = 6000
 //   back hold       = the driver just brakes at rest, so this keeps the old auton 4000
-const int32_t ARM_FORWARD_VOLTAGE      = 12000;
-const int32_t ARM_FORWARD_HOLD_VOLTAGE = 5500;
+const int32_t ARM_FORWARD_VOLTAGE      = 5000;
+const int32_t ARM_FORWARD_HOLD_VOLTAGE = 12000;
 const int32_t ARM_BACK_VOLTAGE         = 12000;
-const int32_t ARM_BACK_HOLD_VOLTAGE    = 5500;
+const int32_t ARM_BACK_HOLD_VOLTAGE    = 12000;
 
 // Old names kept so other files still compile.
 const int32_t ARM_MAX_VOLTAGE      = ARM_FORWARD_VOLTAGE;
