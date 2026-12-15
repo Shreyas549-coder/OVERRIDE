@@ -1,7 +1,7 @@
 #include "auton_helpers.h"
 #include "robot.h"
 #include "lift.h"       // moveLiftSafe
-#include "arm.h"        // moveArmAuton
+#include "arm.h"        // armReleaseToBands
 #include <algorithm>    // std::clamp, std::min
 #include <cmath>        // std::fmod, std::fabs
 #include <cstdint>
@@ -84,5 +84,5 @@ void pinGrab(double pos_x, double pos_y, PinGrabParams params) {
 
 void reset() {
     moveLiftSafe(0);
-    moveArmAuton(-90, 3000, false);   // starting a new arm move also cancels any pending lift trigger
+    armReleaseToBands();   // coasts the arm at 0 V (also cancels any running arm move); call moveArmAuton(-90, ...) yourself where you want it held down again
 }

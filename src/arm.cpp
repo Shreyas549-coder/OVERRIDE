@@ -10,9 +10,14 @@ static double armMotionStart  = 0;              // arm position when the move be
 static double armMotionTarget = 0;
 static bool   armCoasting = false;              // true = armReleaseToBands() left the arm coasting; next moveArmAuton() re-holds it
 
+// ---- "parked against an end stop" memory ----
+// Set when a move finishes and the arm is sitting under hold voltage. moveArmAuton()
+// uses it to skip a full-power push into a stop the arm is already resting on.
+static std::atomic<int> armHoldDir{0};          // +1 / -1 = parked at that end, 0 = unknown or coasting
+static std::atomic<int> armHoldPosDeg{0};       // where it was parked, in whole motor degrees
+
 // The actual move loop. Quits quietly if a newer arm move has taken over.
-// Same voltage behavior as the driver scoring macro, by direction: forward 12000,
-// back 6000, then a steady hold voltage once it arrives or hits its end stop.
+// Forward 12000, back 12000, then a steady hold voltage once it arrives or hits its end stop.
 static void armMotionLoop(double targetAngle, int timeoutMs, int myId) {
     int elapsed = 0;
 
@@ -25,14 +30,17 @@ static void armMotionLoop(double targetAngle, int timeoutMs, int myId) {
         // Stalled against an end stop: stop pushing at full power (this is what burns the motor).
         if (elapsed >= ARM_STALL_GRACE_MS && std::fabs(arm.get_actual_velocity()) < ARM_STALL_VELOCITY) break;
 
-        // Direction matters, same as the driver macro: full power forward, gentler going back.
+        // Direction matters, same as the driver macro.
         arm.move_voltage(error > 0 ? ARM_FORWARD_VOLTAGE : -ARM_BACK_VOLTAGE);
         pros::delay(10);
         elapsed += 10;
     }
 
     if (myId == armMotionId.load()) {                    // arrived, stalled, or timed out
-        arm.move_voltage(targetAngle > 0 ? ARM_FORWARD_HOLD_VOLTAGE : -ARM_BACK_HOLD_VOLTAGE);
+        const int dir = (targetAngle > 0) ? 1 : -1;
+        arm.move_voltage(dir > 0 ? ARM_FORWARD_HOLD_VOLTAGE : -ARM_BACK_HOLD_VOLTAGE);
+        armHoldPosDeg = (int)std::lround(arm.get_position());
+        armHoldDir = dir;                                // remember we are parked at this end
         armMotionActive = false;
     }
 }
@@ -41,18 +49,33 @@ static void armMotionLoop(double targetAngle, int timeoutMs, int myId) {
 // blocking = false -> starts the move and returns immediately; pair it with waitUntilArm()
 void moveArmAuton(double targetAngle, int timeoutMs, bool blocking) {
     targetAngle = (targetAngle >= 0) ? 90.0 : -90.0;
+    const int dir = (targetAngle > 0) ? 1 : -1;
 
     // Coming out of armReleaseToBands(): normal auton control again.
     if (armCoasting) {
         arm.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
         armCoasting = false;
+        armHoldDir = 0;
     }
 
     // Set the state HERE, not inside the task, so waitUntilArm() called on the
     // very next line can never read stale values.
-    const int myId = ++armMotionId;
+    const int myId = ++armMotionId;                      // also cancels any older arm move
     armMotionStart  = arm.get_position();
     armMotionTarget = targetAngle;
+
+    // Already parked against this end stop and not moving? Then there is nothing to
+    // do except keep the hold voltage on. This is what stops repeat calls (reset()
+    // when the arm is already down) from ramming the stop at full power for 300 ms.
+    if (armHoldDir.load() == dir &&
+        std::fabs(arm.get_position() - armHoldPosDeg.load()) <= ARM_ALREADY_PARKED_DEG &&
+        std::fabs(arm.get_actual_velocity()) < ARM_STALL_VELOCITY) {
+        arm.move_voltage(dir > 0 ? ARM_FORWARD_HOLD_VOLTAGE : -ARM_BACK_HOLD_VOLTAGE);
+        armMotionActive = false;
+        return;
+    }
+
+    armHoldDir = 0;                                      // we are about to move, so we are not parked anymore
     armMotionActive = true;
 
     if (blocking) {
@@ -70,6 +93,7 @@ void moveArmAuton(double targetAngle, int timeoutMs, bool blocking) {
 void armReleaseToBands(int maxMs) {
     ++armMotionId;                    // cancels any running arm move / task so it stops driving the arm
     armMotionActive = false;
+    armHoldDir = 0;                   // no longer parked at an end stop
 
     arm.set_brake_mode(pros::E_MOTOR_BRAKE_COAST);
     arm.move_voltage(0);
